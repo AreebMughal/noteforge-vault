@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { AppProvider, useApp } from '../state/app';
+import { AppUpdateProvider } from '../ui/AppUpdateModal';
 import { isConfigured } from '../lib/config';
 import { useTheme } from '../ui/theme';
 
@@ -14,7 +15,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <Navigator />
+        <AppUpdateProvider>
+          <Navigator />
+        </AppUpdateProvider>
       </AppProvider>
     </SafeAreaProvider>
   );

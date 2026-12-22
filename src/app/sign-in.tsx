@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { googleEnabled } from '../lib/config';
 import { signInWithGoogle } from '../lib/google';
 import { space, type, useTheme } from '../ui/theme';
-import { Banner, Body, Button, Field, Screen, Title, errorText } from '../ui/components';
+import { Banner, Body, Button, Field, IconButton, Screen, Title, errorText } from '../ui/components';
 import { GoogleButton } from '../ui/GoogleButton';
 
 export default function SignIn() {
@@ -13,6 +13,7 @@ export default function SignIn() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,7 +56,23 @@ export default function SignIn() {
       <Title>NoteForge Vault</Title>
       <Body muted>Sign in with your NoteForge account. Your vault is encrypted on this phone before anything is sent.</Body>
       <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" />
-      <Field label="Account password" value={password} onChangeText={setPassword} secret autoComplete="password" onSubmitEditing={submit} />
+      <Field
+        label="Account password"
+        value={password}
+        onChangeText={setPassword}
+        secret={!showPassword}
+        autoComplete="password"
+        onSubmitEditing={submit}
+        right={
+          <IconButton
+            glyph={showPassword ? 'eye-off-outline' : 'eye-outline'}
+            label={showPassword ? 'Hide password' : 'Show password'}
+            color={t.muted}
+            size={22}
+            onPress={() => setShowPassword((v) => !v)}
+          />
+        }
+      />
       {error && <Banner tone="danger">{error}</Banner>}
       {notice && <Banner tone="info">{notice}</Banner>}
       <Button label={mode === 'in' ? 'Sign in' : 'Create account'} onPress={submit} busy={busy} disabled={!email || !password} />

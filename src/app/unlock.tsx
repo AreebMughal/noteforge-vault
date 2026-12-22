@@ -4,7 +4,7 @@ import { useApp } from '../state/app';
 import { isWrongPasswordError } from '../core/kdbx';
 import { MicrosoftSignInRequired } from '../core/onedrive';
 import { oneDriveEnabled } from '../lib/config';
-import { Banner, Body, Button, Field, Screen, Small, Title, errorText } from '../ui/components';
+import { Banner, Body, Button, Field, IconButton, Screen, Small, Title, errorText } from '../ui/components';
 import { ConnectOneDrive, VaultChooser } from '../ui/VaultChooser';
 import { useTheme } from '../ui/theme';
 
@@ -13,6 +13,8 @@ export default function Unlock() {
   const t = useTheme();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
@@ -20,7 +22,7 @@ export default function Unlock() {
   // "Use a different vault": the chooser, without forgetting the current choice until another one opens.
   const [switching, setSwitching] = useState(false);
   const vaultId = app.vault.kind === 'onedrive' ? `od:${app.vault.file.fileId}` : app.vault.kind;
-  useEffect(() => { setSwitching(false); setError(null); setPassword(''); }, [vaultId]);
+  useEffect(() => { setSwitching(false); setError(null); setPassword(''); setShowPassword(false); setShowConfirm(false); }, [vaultId]);
 
   // Offer the fingerprint prompt straight away when it's set up.
   useEffect(() => {
@@ -47,6 +49,7 @@ export default function Unlock() {
     try {
       await app.unlock(password);
       setPassword('');
+      setShowPassword(false);
     } catch (e) {
       if (e instanceof MicrosoftSignInRequired) return;
       setError(isWrongPasswordError(e) ? 'That master password is incorrect.' : errorText(e));
@@ -62,6 +65,8 @@ export default function Unlock() {
       await app.createVault(password);
       setPassword('');
       setConfirm('');
+      setShowPassword(false);
+      setShowConfirm(false);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -151,9 +156,39 @@ export default function Unlock() {
           It encrypts your vault on this phone and is never sent anywhere. There is no reset: if you forget it, the
           vault can’t be recovered by anyone, including NoteForge.
         </Body>
-        <Field label="Master password" value={password} onChangeText={setPassword} secret autoComplete="off" />
+        <Field
+          label="Master password"
+          value={password}
+          onChangeText={setPassword}
+          secret={!showPassword}
+          autoComplete="off"
+          right={
+            <IconButton
+              glyph={showPassword ? 'eye-off-outline' : 'eye-outline'}
+              label={showPassword ? 'Hide master password' : 'Show master password'}
+              color={t.muted}
+              size={22}
+              onPress={() => setShowPassword((v) => !v)}
+            />
+          }
+        />
         {tooShort && <Small color={t.warn}>Use at least 10 characters. A few random words works well.</Small>}
-        <Field label="Repeat master password" value={confirm} onChangeText={setConfirm} secret autoComplete="off" />
+        <Field
+          label="Repeat master password"
+          value={confirm}
+          onChangeText={setConfirm}
+          secret={!showConfirm}
+          autoComplete="off"
+          right={
+            <IconButton
+              glyph={showConfirm ? 'eye-off-outline' : 'eye-outline'}
+              label={showConfirm ? 'Hide repeated master password' : 'Show repeated master password'}
+              color={t.muted}
+              size={22}
+              onPress={() => setShowConfirm((v) => !v)}
+            />
+          }
+        />
         {mismatch && <Small color={t.danger}>The passwords don’t match.</Small>}
         {error && <Banner tone="danger">{error}</Banner>}
         <Button label="Create vault" onPress={create} busy={busy} disabled={password.length < 10 || confirm !== password} />
@@ -188,7 +223,24 @@ export default function Unlock() {
       {app.probe === 'offline-cached' && (
         <Banner>You’re offline. You can view the copy saved on this phone; changes need a connection.</Banner>
       )}
-      <Field label="Master password" value={password} onChangeText={setPassword} secret autoComplete="off" autoFocus onSubmitEditing={unlock} />
+      <Field
+        label="Master password"
+        value={password}
+        onChangeText={setPassword}
+        secret={!showPassword}
+        autoComplete="off"
+        autoFocus
+        onSubmitEditing={unlock}
+        right={
+          <IconButton
+            glyph={showPassword ? 'eye-off-outline' : 'eye-outline'}
+            label={showPassword ? 'Hide master password' : 'Show master password'}
+            color={t.muted}
+            size={22}
+            onPress={() => setShowPassword((v) => !v)}
+          />
+        }
+      />
       {error && <Banner tone="danger">{error}</Banner>}
       <Button label="Unlock" onPress={unlock} busy={busy} disabled={!password} />
       {app.biometricReady && <Button kind="secondary" label="Unlock with fingerprint" onPress={tryBiometric} disabled={busy} />}

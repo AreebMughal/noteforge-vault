@@ -9,12 +9,14 @@ import { oneDriveEnabled } from '../lib/config';
 import { useSafePush } from '../lib/navigation';
 import { describeKdf } from '../core/kdbx';
 import { Banner, Body, Button, Card, Choice, Screen, Small, errorText } from '../ui/components';
+import { useAppUpdate } from '../ui/AppUpdateModal';
 import { space, useTheme } from '../ui/theme';
 
 export default function Settings() {
   const app = useApp();
   const t = useTheme();
   const push = useSafePush();
+  const { currentVersion, updateInfo, checking: checkingUpdate, checkNow, openPrompt } = useAppUpdate();
   const [bioAvailable, setBioAvailable] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -174,6 +176,23 @@ export default function Settings() {
               ],
             )} />
         )}
+      </Card>
+
+      <Card>
+        <Body style={{ fontWeight: '600' }}>App updates</Body>
+        <Small>
+          Installed: v{currentVersion}
+          {updateInfo?.updateAvailable ? ` · Update available: v${updateInfo.latestVersion}` : ''}
+        </Small>
+        <Button
+          kind={updateInfo?.updateAvailable ? 'primary' : 'secondary'}
+          label={updateInfo?.updateAvailable ? 'Download update' : 'Check for updates'}
+          onPress={() => {
+            if (updateInfo?.updateAvailable) openPrompt();
+            else void checkNow({ silent: false });
+          }}
+          busy={checkingUpdate}
+        />
       </Card>
 
       <Card>
