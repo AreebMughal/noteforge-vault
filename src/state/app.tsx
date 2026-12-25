@@ -16,6 +16,7 @@ import { DEFAULT_SETTINGS, loadSettings, loadTheme, saveSettings, saveTheme, typ
 import * as bio from '../lib/biometric';
 import { runSelfTest } from '../core/selftest';
 import { credentialsFromPassword, credentialsFromPasswordHash, exportPasswordHash } from '../core/kdbx';
+import type { CopiedEntry } from '../core/entries';
 import { VaultSession, destroyVault, type VaultCache, type VaultRemote } from '../core/sync';
 import { MicrosoftSignInRequired, oneDriveRemote, type VaultFile } from '../core/onedrive';
 import {
@@ -84,6 +85,10 @@ interface AppCtx {
   forgetVault(): Promise<void>;
   signOut(): Promise<void>;
   updateSettings(s: Partial<Settings>): Promise<void>;
+  /** Memory-only entry copied for pasting into another vault (never written to disk/OS clipboard). */
+  copiedEntry: CopiedEntry | null;
+  copyEntryForPaste(entry: CopiedEntry): void;
+  clearCopiedEntry(): void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -138,6 +143,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
   const [biometricReady, setBiometricReady] = useState(false);
+  const [copiedEntry, setCopiedEntry] = useState<CopiedEntry | null>(null);
   const lastActivity = useRef(Date.now());
   const sessionRef = useRef<VaultSession | null>(null);
   sessionRef.current = session;
@@ -446,11 +452,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await microsoft?.disconnect();
       await supabase.auth.signOut();
       await signOutOfGoogle();
+      setCopiedEntry(null);
     },
     async updateSettings(patch) {
       const next = { ...settings, ...patch };
       setSettings(next);
       await saveSettings(next);
+    },
+    copiedEntry,
+    copyEntryForPaste(entry) {
+      setCopiedEntry(entry);
+    },
+    clearCopiedEntry() {
+      setCopiedEntry(null);
     },
   };
 

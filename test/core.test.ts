@@ -11,7 +11,7 @@ import {
   installArgon2, credentialsFromPassword, credentialsFromPasswordHash, exportPasswordHash,
   openVault, readKdfParams, isWrongPasswordError, looksLikeKdbx,
 } from '../src/core/kdbx';
-import { customIconUris, iconMime, createEntry, findEntry, listEntries, updateEntry, fieldText, hiddenExtras, generatePassword, deleteEntry, addCustomIcon, iconChoiceOf } from '../src/core/entries';
+import { customIconUris, iconMime, createEntry, duplicateEntry, exportEntry, importEntry, findEntry, listEntries, updateEntry, fieldText, hiddenExtras, generatePassword, deleteEntry, addCustomIcon, iconChoiceOf } from '../src/core/entries';
 import { encodePng } from '../src/core/png';
 import { VaultSession, VaultRemote, OfflineError, VaultCache, ReadOnlyError } from '../src/core/sync';
 
@@ -264,4 +264,71 @@ test('list model says whether a password exists without carrying it', async () =
   assert.equal(rows.With.hasPassword, true);
   assert.equal(rows.Without.hasPassword, false);
   assert.ok(!JSON.stringify(rows).includes('hunter2'));
+});
+
+test('duplicateEntry clones all fields, protected values, attachments, tags, and custom icon', async () => {
+  const remote = new FakeRemote();
+  const s = await VaultSession.create(remote, null, credentialsFromPassword('pw'));
+  const group = s.db.createGroup(s.db.getDefaultGroup(), 'Work');
+  const png = encodePng(1, 1, Uint8Array.from([0, 128, 255, 255]));
+  const iconId = addCustomIcon(s.db, png);
+  const orig = createEntry(s.db, group.uuid.id, {
+    title: 'GitHub',
+    username: 'alice',
+    password: 'secret-value',
+    url: 'https://github.com',
+    notes: 'personal account',
+  }, { customId: iconId });
+  orig.fields.set('otp', kdbxweb.ProtectedValue.fromString('otpauth://totp/gh?secret=ABC'));
+  orig.tags = ['dev'];
+  const bin = await s.db.createBinary(kdbxweb.ProtectedValue.fromString('key-data'));
+  orig.binaries.set('recovery.txt', bin);
+
+  const copy = duplicateEntry(s.db, orig);
+  assert.notEqual(copy.uuid.id, orig.uuid.id);
+  assert.equal(copy.parentGroup?.uuid.id, group.uuid.id);
+  assert.equal(fieldText(copy, 'Title'), 'GitHub (copy)');
+  assert.equal(fieldText(copy, 'UserName'), 'alice');
+  assert.equal(fieldText(copy, 'Password'), 'secret-value');
+  assert.equal(fieldText(copy, 'URL'), 'https://github.com');
+  assert.equal(fieldText(copy, 'Notes'), 'personal account');
+  assert.equal(fieldText(copy, 'otp'), 'otpauth://totp/gh?secret=ABC');
+  assert.deepEqual(copy.tags, ['dev']);
+  assert.equal(copy.binaries.size, 1);
+  assert.equal(copy.customIcon?.id, iconId);
+  assert.ok(copy.fields.get('Password') !== orig.fields.get('Password'));
+});
+
+test('exportEntry and importEntry copy a login across separate vaults with protected fields and custom icon', async () => {
+  const srcRemote = new FakeRemote();
+  const dstRemote = new FakeRemote();
+  const src = await VaultSession.create(srcRemote, null, credentialsFromPassword('src-pw'));
+  const dst = await VaultSession.create(dstRemote, null, credentialsFromPassword('dst-pw'));
+  const png = encodePng(1, 1, Uint8Array.from([20, 200, 100, 255]));
+  const srcIconId = addCustomIcon(src.db, png);
+  const orig = createEntry(src.db, null, {
+    title: 'Bank',
+    username: 'bob',
+    password: 'super-secret-password',
+    url: 'https://bank.example',
+    notes: 'routing 123',
+  }, { customId: srcIconId });
+  orig.fields.set('otp', kdbxweb.ProtectedValue.fromString('otpauth://totp/bank?secret=XYZ'));
+  orig.tags = ['finance'];
+
+  const snapshot = exportEntry(src.db, orig);
+  const targetGroup = dst.db.createGroup(dst.db.getDefaultGroup(), 'Imported');
+  const imported = importEntry(dst.db, targetGroup.uuid.id, snapshot);
+
+  assert.equal(imported.parentGroup?.uuid.id, targetGroup.uuid.id);
+  assert.equal(fieldText(imported, 'Title'), 'Bank');
+  assert.equal(fieldText(imported, 'UserName'), 'bob');
+  assert.equal(fieldText(imported, 'Password'), 'super-secret-password');
+  assert.ok(imported.fields.get('Password') instanceof kdbxweb.ProtectedValue);
+  assert.equal(fieldText(imported, 'otp'), 'otpauth://totp/bank?secret=XYZ');
+  assert.ok(imported.fields.get('otp') instanceof kdbxweb.ProtectedValue);
+  assert.equal(fieldText(imported, 'URL'), 'https://bank.example');
+  assert.equal(fieldText(imported, 'Notes'), 'routing 123');
+  assert.deepEqual(imported.tags, ['finance']);
+  assert.ok(imported.customIcon && dst.db.meta.customIcons.has(imported.customIcon.id));
 });

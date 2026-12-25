@@ -171,6 +171,91 @@ export function createEntry(db: kdbxweb.Kdbx, groupId: string | null, fields: En
 }
 
 /**
+ * Duplicates an entry inside the same group, cloning all fields (including
+ * protected fields like Password and TOTP), attachments, tags, and icon.
+ */
+export function duplicateEntry(db: kdbxweb.Kdbx, entry: kdbxweb.KdbxEntry) {
+  const group = entry.parentGroup ?? db.getDefaultGroup();
+  const copy = db.createEntry(group);
+  for (const [k, v] of entry.fields) {
+    if (k === 'Title') continue;
+    copy.fields.set(
+      k,
+      v instanceof kdbxweb.ProtectedValue ? kdbxweb.ProtectedValue.fromString(v.getText()) : String(v),
+    );
+  }
+  const origTitle = fieldText(entry, 'Title').trim();
+  copy.fields.set('Title', origTitle ? `${origTitle} (copy)` : 'Copy');
+  for (const [k, v] of entry.binaries) {
+    copy.binaries.set(k, v);
+  }
+  copy.tags = [...entry.tags];
+  copy.bgColor = entry.bgColor;
+  copy.fgColor = entry.fgColor;
+  copy.icon = entry.icon ?? 0;
+  if (entry.customIcon && db.meta.customIcons.has(entry.customIcon.id)) {
+    copy.customIcon = new kdbxweb.KdbxUuid(entry.customIcon.id);
+  }
+  copy.times.update();
+  return copy;
+}
+
+/** App-internal snapshot of an entry for copying between vaults in memory. */
+export interface CopiedEntry {
+  title: string;
+  groupName: string;
+  fields: { name: string; value: string; protected: boolean }[];
+  tags: string[];
+  bgColor?: string;
+  fgColor?: string;
+  icon: number;
+  customIconBytes?: Uint8Array;
+}
+
+/** Exports an entry into an in-memory format safe to paste into another vault. */
+export function exportEntry(db: kdbxweb.Kdbx, entry: kdbxweb.KdbxEntry): CopiedEntry {
+  const fields: CopiedEntry['fields'] = [];
+  for (const [name, v] of entry.fields) {
+    const isProtected = v instanceof kdbxweb.ProtectedValue;
+    fields.push({ name, value: isProtected ? v.getText() : String(v), protected: isProtected });
+  }
+  let customIconBytes: Uint8Array | undefined;
+  if (entry.customIcon && db.meta.customIcons.has(entry.customIcon.id)) {
+    const icon = db.meta.customIcons.get(entry.customIcon.id)!;
+    customIconBytes = new Uint8Array(icon.data).slice();
+  }
+  return {
+    title: fieldText(entry, 'Title'),
+    groupName: entry.parentGroup?.name ?? '',
+    fields,
+    tags: [...entry.tags],
+    bgColor: entry.bgColor,
+    fgColor: entry.fgColor,
+    icon: entry.icon ?? 0,
+    customIconBytes,
+  };
+}
+
+/** Imports an in-memory CopiedEntry into the destination vault and group. */
+export function importEntry(db: kdbxweb.Kdbx, groupId: string | null, copied: CopiedEntry): kdbxweb.KdbxEntry {
+  const group = (groupId && findGroup(db, groupId)) || db.getDefaultGroup();
+  const entry = db.createEntry(group);
+  for (const f of copied.fields) {
+    entry.fields.set(f.name, f.protected ? kdbxweb.ProtectedValue.fromString(f.value) : f.value);
+  }
+  entry.tags = [...copied.tags];
+  entry.bgColor = copied.bgColor;
+  entry.fgColor = copied.fgColor;
+  entry.icon = copied.icon ?? 0;
+  if (copied.customIconBytes && iconMime(copied.customIconBytes)) {
+    const iconId = addCustomIcon(db, copied.customIconBytes);
+    entry.customIcon = new kdbxweb.KdbxUuid(iconId);
+  }
+  entry.times.update();
+  return entry;
+}
+
+/**
  * Stores an image as a vault custom icon and returns its id. Identical bytes
  * reuse the existing icon so picking the same favicon twice doesn't grow the
  * vault. Unused icons are dropped by kdbxweb's cleanup during merge.

@@ -3,7 +3,7 @@ import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useNavigation } from 'expo-router';
 import { useApp } from '../state/app';
-import { customIconUris, fieldText, findEntry, listEntries, listGroups, type EntrySummary } from '../core/entries';
+import { customIconUris, fieldText, findEntry, importEntry, listEntries, listGroups, type EntrySummary } from '../core/entries';
 import { copyPlain, copySecret } from '../lib/clipboard';
 import { useSafePush } from '../lib/navigation';
 import { EntryIcon } from '../ui/EntryIcon';
@@ -19,11 +19,31 @@ export default function VaultList() {
   const [group, setGroup] = useState<string>('all');
   const db = app.session?.db;
   const [copied, setCopied] = useState<{ text: string; tone: 'info' | 'danger' } | null>(null);
+  const [pasting, setPasting] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const h = setTimeout(() => setCopied(null), 2500);
     return () => clearTimeout(h);
   }, [copied]);
+
+  async function pasteCopied() {
+    if (!app.copiedEntry || pasting) return;
+    setPasting(true);
+    let newId: string | undefined;
+    try {
+      const title = app.copiedEntry.title || 'Untitled';
+      await app.mutate((d) => {
+        newId = importEntry(d, group === 'all' ? null : group, app.copiedEntry!).uuid.id;
+      });
+      app.clearCopiedEntry();
+      setCopied({ text: `Pasted “${title}”.`, tone: 'info' });
+      if (newId) push({ pathname: '/entry/[id]', params: { id: newId } });
+    } catch (e) {
+      setCopied({ text: `Couldn’t paste: ${errorText(e)}`, tone: 'danger' });
+    } finally {
+      setPasting(false);
+    }
+  }
 
   async function copy(item: EntrySummary, what: 'username' | 'password') {
     try {
@@ -81,6 +101,19 @@ export default function VaultList() {
             {app.saveState.status === 'saving' && <Small>Saving…</Small>}
             {app.saveState.merged && app.saveState.status === 'idle' && (
               <Small>Merged with changes made on another device.</Small>
+            )}
+            {app.copiedEntry && !readOnly && (
+              <Banner
+                tone="info"
+                action={
+                  <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+                    <HeaderLink label={pasting ? 'Pasting…' : 'Paste'} onPress={pasteCopied} />
+                    <HeaderLink label="Clear" onPress={app.clearCopiedEntry} />
+                  </View>
+                }
+              >
+                Ready to paste “{app.copiedEntry.title || 'Untitled'}” into this vault.
+              </Banner>
             )}
             <Field label="Search" value={query} onChangeText={setQuery} placeholder="Title, username or website" />
             {groups.length > 1 && (
