@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, View } from 'react-native';
 import { useApp } from '../state/app';
 import { isWrongPasswordError } from '../core/kdbx';
 import { MicrosoftSignInRequired } from '../core/onedrive';
-import { oneDriveEnabled } from '../lib/config';
+import { MIN_MASTER_PASSWORD_LENGTH, oneDriveEnabled } from '../lib/config';
 import { Banner, Body, Button, Field, IconButton, Screen, Small, Title, errorText } from '../ui/components';
 import { ConnectOneDrive, VaultChooser } from '../ui/VaultChooser';
 import { useTheme } from '../ui/theme';
@@ -147,7 +147,7 @@ export default function Unlock() {
   }
 
   if (app.probe === 'missing') {
-    const tooShort = password.length > 0 && password.length < 10;
+    const tooShort = password.length > 0 && password.length < MIN_MASTER_PASSWORD_LENGTH;
     const mismatch = confirm.length > 0 && confirm !== password;
     return (
       <Screen style={{ paddingTop: 72 }}>
@@ -172,7 +172,7 @@ export default function Unlock() {
             />
           }
         />
-        {tooShort && <Small color={t.warn}>Use at least 10 characters. A few random words works well.</Small>}
+        {tooShort && <Small color={t.warn}>Use at least {MIN_MASTER_PASSWORD_LENGTH} characters. A few random words works well.</Small>}
         <Field
           label="Repeat master password"
           value={confirm}
@@ -191,7 +191,7 @@ export default function Unlock() {
         />
         {mismatch && <Small color={t.danger}>The passwords don’t match.</Small>}
         {error && <Banner tone="danger">{error}</Banner>}
-        <Button label="Create vault" onPress={create} busy={busy} disabled={password.length < 10 || confirm !== password} />
+        <Button label="Create vault" onPress={create} busy={busy} disabled={password.length < MIN_MASTER_PASSWORD_LENGTH || confirm !== password} />
         {busy && <Small>Deriving the key takes a few seconds on purpose — it’s what makes guessing slow.</Small>}
         {oneDriveEnabled && <Button kind="quiet" label="Use my KeePassXC file instead" onPress={() => setSwitching(true)} />}
         <Button kind="quiet" label={`Sign out of ${email}`} onPress={signOut} />

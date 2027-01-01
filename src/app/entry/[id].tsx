@@ -4,7 +4,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useApp } from '../../state/app';
 import {
   addCustomIcon, createEntry, createGroup, customIconUris, deleteEntry, duplicateEntry, entryIconId, exportEntry, fieldText, findEntry, generatePassword, hiddenExtras, iconChoiceOf,
-  listGroups, moveEntry, updateEntry, type EntryFields, type IconChoice,
+  listGroups, moveEntry, updateEntry, webUrl, type EntryFields, type IconChoice,
 } from '../../core/entries';
 import { copyPlain, copySecret } from '../../lib/clipboard';
 import { fetchIconForSite } from '../../lib/icons';
@@ -74,6 +74,7 @@ function EntryView({ entryId }: { entryId: string }) {
   const title = fieldText(entry, 'Title');
   const username = fieldText(entry, 'UserName');
   const url = fieldText(entry, 'URL');
+  const site = webUrl(url);
   const notes = fieldText(entry, 'Notes');
   const extras = hiddenExtras(entry);
   const hasPassword = entry.fields.has('Password') && fieldText(entry, 'Password') !== '';
@@ -132,7 +133,7 @@ function EntryView({ entryId }: { entryId: string }) {
             </View>
           </View>
         )}
-        {url !== '' && <Row label="Website" value={url} action="Open" onAction={() => Linking.openURL(/^[a-z]+:\/\//i.test(url) ? url : `https://${url}`)} />}
+        {url !== '' && <Row label="Website" value={url} action={site ? 'Open' : undefined} onAction={() => site && Linking.openURL(site)} />}
         {notes !== '' && (
           <View style={{ gap: space.xs }}>
             <Small>Notes</Small>
@@ -161,14 +162,14 @@ function EntryView({ entryId }: { entryId: string }) {
         label="Copy for another vault"
         onPress={() => {
           app.copyEntryForPaste(exportEntry(db, entry));
-          setCopied(`Copied “${title || 'Untitled'}” for pasting into another vault.`);
+          setCopied(`Copied “${title || 'Untitled'}” for pasting into another vault. Switch vaults in Settings and paste within 2 minutes.`);
         }}
       />
     </Screen>
   );
 }
 
-function Row({ label, value, action, onAction }: { label: string; value: string; action: string; onAction: () => void }) {
+function Row({ label, value, action, onAction }: { label: string; value: string; action?: string; onAction: () => void }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
@@ -176,7 +177,7 @@ function Row({ label, value, action, onAction }: { label: string; value: string;
         <Small>{label}</Small>
         <Text style={[type.body, { color: t.ink }]} numberOfLines={2}>{value}</Text>
       </View>
-      <HeaderLink label={action} onPress={onAction} />
+      {action && <HeaderLink label={action} onPress={onAction} />}
     </View>
   );
 }

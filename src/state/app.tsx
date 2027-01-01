@@ -5,13 +5,13 @@ import type { Session } from '@supabase/supabase-js';
 import type * as kdbxweb from 'kdbxweb';
 import { supabase } from '../lib/supabase';
 import { supabaseRemote } from '../lib/supabase-remote';
-import { fileCache } from '../lib/cache';
+import { clearAllCaches, fileCache } from '../lib/cache';
 import { setupArgon2 } from '../lib/argon2';
 import { clearClipboard } from '../lib/clipboard';
 import { signOutOfGoogle } from '../lib/google';
 import { MicrosoftConnection } from '../lib/microsoft';
 import { readPreference, writePreference } from '../lib/preference';
-import { oneDriveEnabled } from '../lib/config';
+import { COPIED_ENTRY_TTL_MS, oneDriveEnabled } from '../lib/config';
 import { DEFAULT_SETTINGS, loadSettings, loadTheme, saveSettings, saveTheme, type Settings, type ThemeMode } from '../lib/settings';
 import * as bio from '../lib/biometric';
 import { runSelfTest } from '../core/selftest';
@@ -85,7 +85,10 @@ interface AppCtx {
   forgetVault(): Promise<void>;
   signOut(): Promise<void>;
   updateSettings(s: Partial<Settings>): Promise<void>;
-  /** Memory-only entry copied for pasting into another vault (never written to disk/OS clipboard). */
+  /**
+   * Memory-only entry copied for pasting into another vault (never written to disk/OS clipboard).
+   * Dropped after two minutes and on every lock except the one `switchVault` does.
+   */
   copiedEntry: CopiedEntry | null;
   copyEntryForPaste(entry: CopiedEntry): void;
   clearCopiedEntry(): void;
@@ -244,12 +247,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     reprobe();
   }, [reprobe]);
 
-  const lock = useCallback(() => {
+  const closeSession = useCallback(() => {
     if (!sessionRef.current) return;
     setSession(null);
     setSaveState({ status: 'idle' });
     clearClipboard().catch(() => undefined);
   }, []);
+  const lock = useCallback(() => {
+    setCopiedEntry(null);
+    closeSession();
+  }, [closeSession]);
+
+  // JS timers stop in the background, so check the age again on return.
+  useEffect(() => {
+    if (!copiedEntry) return;
+    const copiedAt = Date.now();
+    const timer = setTimeout(() => setCopiedEntry(null), COPIED_ENTRY_TTL_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && Date.now() - copiedAt >= COPIED_ENTRY_TTL_MS) setCopiedEntry(null);
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [copiedEntry]);
 
   const touch = useCallback(() => {
     lastActivity.current = Date.now();
@@ -318,7 +339,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setVault({ kind: 'onedrive', file: { fileId: file.id, path: file.path, ...(microsoftAccount ? { account: microsoftAccount } : {}) } });
     },
     switchVault(to) {
-      lock();
+      closeSession(); // not lock(): keeps an entry copied for the other vault
       if (to === 'account') setVault({ kind: 'account' });
       else setVault(lastOneDrive ? { kind: 'onedrive', file: lastOneDrive } : { kind: 'choose' });
     },
@@ -441,12 +462,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async signOut() {
       lock();
       if (ownerId) {
-        await bio.disableBiometricUnlock(ownerId);
-        await fileCache(ownerId).clear();
-        if (vault.kind === 'onedrive') {
-          await bio.disableBiometricUnlock(vaultKey(ownerId, vault));
-          await fileCache(vaultKey(ownerId, vault)).clear();
-        }
+        // Every vault, not just the selected one: the user may have switched since.
+        await bio.disableAllBiometricUnlock(ownerId);
+        await clearAllCaches(ownerId);
         await AsyncStorage.removeItem(localPrefKey(ownerId)).catch(() => undefined);
       }
       await microsoft?.disconnect();

@@ -200,6 +200,23 @@ export function duplicateEntry(db: kdbxweb.Kdbx, entry: kdbxweb.KdbxEntry) {
   return copy;
 }
 
+/**
+ * The address to open for an entry's URL field, or null when it isn't a website.
+ * Anyone who can edit the vault file picks this text, and Android would hand
+ * other schemes (intent:, file:, another app's) straight to whatever claims them.
+ */
+export function webUrl(raw: string): string | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+  if (!/^https?:\/\//i.test(full)) return null;
+  try {
+    return new URL(full).href;
+  } catch {
+    return null;
+  }
+}
+
 /** App-internal snapshot of an entry for copying between vaults in memory. */
 export interface CopiedEntry {
   title: string;
