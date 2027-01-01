@@ -11,7 +11,7 @@ import {
   installArgon2, credentialsFromPassword, credentialsFromPasswordHash, exportPasswordHash,
   openVault, readKdfParams, isWrongPasswordError, looksLikeKdbx,
 } from '../src/core/kdbx';
-import { customIconUris, iconMime, createEntry, duplicateEntry, exportEntry, importEntry, findEntry, listEntries, updateEntry, fieldText, hiddenExtras, generatePassword, deleteEntry, addCustomIcon, iconChoiceOf } from '../src/core/entries';
+import { customIconUris, iconMime, createEntry, duplicateEntry, exportEntry, importEntry, findEntry, listEntries, updateEntry, fieldText, hiddenExtras, generatePassword, deleteEntry, addCustomIcon, iconChoiceOf, webUrl } from '../src/core/entries';
 import { encodePng } from '../src/core/png';
 import { VaultSession, VaultRemote, OfflineError, VaultCache, ReadOnlyError } from '../src/core/sync';
 
@@ -25,6 +25,13 @@ const hashWasmArgon2: Parameters<typeof installArgon2>[0] = async (password, sal
   return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
 };
 installArgon2(hashWasmArgon2);
+
+test('only http(s) addresses can be opened from an entry', () => {
+  assert.equal(webUrl('github.com/login'), 'https://github.com/login');
+  assert.equal(webUrl('localhost:8080'), 'https://localhost:8080/');
+  assert.equal(webUrl('http://router.lan'), 'http://router.lan/');
+  for (const bad of ['', 'intent://x#Intent;end', 'file:///sdcard/x', 'otherapp://pay', 'javascript:alert(1)']) assert.equal(webUrl(bad), null, bad);
+});
 
 class FakeRemote implements VaultRemote {
   row: { data: Uint8Array; revision: string; name: string } | null = null;

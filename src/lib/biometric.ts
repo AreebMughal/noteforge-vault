@@ -57,3 +57,12 @@ export async function disableBiometricUnlock(owner: string) {
     /* already gone */
   }
 }
+
+/** Turns fingerprint unlock off for every vault this user opened on this phone. */
+export async function disableAllBiometricUnlock(owner: string) {
+  const prefix = metaFor(owner);
+  for (const k of await AsyncStorage.getAllKeys()) {
+    if (k.startsWith(prefix)) await disableBiometricUnlock(owner + k.slice(prefix.length));
+  }
+  await disableBiometricUnlock(owner);
+}

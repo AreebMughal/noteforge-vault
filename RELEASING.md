@@ -57,6 +57,19 @@ build is signed with the same key.
 5. Signs it with your release key, then verifies it is **not** debug-signed.
 6. Uploads the APK and checksums to the GitHub Release.
 
+### Release approval (set up once)
+
+Anyone who can push to `main` can otherwise ship a signed update to every phone.
+The release job runs in the GitHub environment `release`; give it a reviewer:
+
+1. Repo Settings, Environments, `release` (create it if missing).
+2. Tick **Required reviewers** and add yourself.
+3. Under **Deployment branches and tags**, allow `main` and tags `v*` only.
+4. Add the four `ANDROID_*` secrets there, then delete the repository-level copies,
+   so no other workflow can read the signing key.
+
+Each release then waits for your approval on the Actions page.
+
 ## Test a build without publishing
 
 Actions, then **Release APK**, then **Run workflow** (or `gh workflow run release.yml`).
@@ -97,8 +110,8 @@ List them: `gh secret list` and `gh variable list`. Change one:
 
 ### The signing key (critical)
 
-- Lives outside the repo: `D:\Projects\noteforge-vault-signing\release.jks`, with the
-  passwords in `CREDENTIALS.txt` next to it.
+- Lives outside the repo. Keep its passwords in a password manager, never in a file
+  next to the key.
 - **Back it up.** If it's lost, no update can ever install over existing installs.
 - Release SHA-1 (the one on the Google Android OAuth client):
   `E6:3A:66:25:E1:BA:EB:BE:72:E7:18:8E:C5:A4:4A:CD:46:3D:66:7C`
@@ -124,10 +137,10 @@ To build the same signed release APK as CI, locally:
 
 ```sh
 npx expo prebuild --platform android --clean
-export NF_UPLOAD_STORE_FILE=/d/Projects/noteforge-vault-signing/release.jks
-export NF_UPLOAD_STORE_PASSWORD='<from CREDENTIALS.txt>'
+export NF_UPLOAD_STORE_FILE=/path/to/release.jks
+export NF_UPLOAD_STORE_PASSWORD='<from your password manager>'
 export NF_UPLOAD_KEY_ALIAS=noteforge
-export NF_UPLOAD_KEY_PASSWORD='<from CREDENTIALS.txt>'
+export NF_UPLOAD_KEY_PASSWORD='<from your password manager>'
 cd android && ./gradlew assembleRelease
 # output: android/app/build/outputs/apk/release/app-release.apk
 ```

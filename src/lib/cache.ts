@@ -4,9 +4,18 @@
  * `vaultKey` is the Supabase user id for the account vault, or user id + the
  * OneDrive item id for a KeePassXC file.
  */
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { VaultCache } from '../core/sync';
+
+/** Every offline copy this user has on the phone: the account vault and each OneDrive file. */
+export async function clearAllCaches(owner: string) {
+  for (const f of new Directory(Paths.document).list()) {
+    if (f instanceof File && f.name.startsWith(`vault-${owner}`) && f.name.endsWith('.kdbx')) f.delete();
+  }
+  const keys = await AsyncStorage.getAllKeys();
+  await Promise.all(keys.filter((k) => k.startsWith(`vault-cache-version-${owner}`)).map((k) => AsyncStorage.removeItem(k)));
+}
 
 export function fileCache(vaultKey: string): VaultCache {
   const safe = vaultKey.replace(/[^A-Za-z0-9-]/g, '');
